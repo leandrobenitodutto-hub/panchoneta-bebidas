@@ -84,6 +84,7 @@ footer{padding:14px 20px;border-top:1px solid var(--border);font-size:10px;color
     <div><div class="filtro-label">Hasta</div><input type="date" class="filtro-input" id="inputHasta"></div>
   </div>
   <div>
+    <div id="grupoSucursales">
     <div class="filtro-label">Sucursales (podés elegir más de una)</div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
       <label style="display:flex;align-items:center;gap:10px;background:var(--s2);border:1px solid var(--border2);border-radius:8px;padding:10px 14px;cursor:pointer">
@@ -103,10 +104,12 @@ footer{padding:14px 20px;border-top:1px solid var(--border);font-size:10px;color
         <span style="font-size:13px;color:#4898e0;font-weight:600">🛍️ Villa María Shopping</span>
       </label>
     </div>
+    </div>
   </div>
     <div style="display:flex;gap:8px;margin-top:4px">
     <button onclick="setTab('pedido')" id="tab-pedido" style="flex:1;padding:10px;background:var(--mustard);color:#0c0b09;border:none;border-radius:8px;font-family:'Bebas Neue',sans-serif;font-size:14px;letter-spacing:1px;cursor:pointer">📦 PEDIDO SEMANAL</button>
     <button onclick="setTab('stock')" id="tab-stock" style="flex:1;padding:10px;background:var(--s2);color:var(--muted);border:1px solid var(--border2);border-radius:8px;font-family:'Bebas Neue',sans-serif;font-size:14px;letter-spacing:1px;cursor:pointer">🏪 CON STOCK</button>
+    <button onclick="setTab('informe')" id="tab-informe" style="flex:1;padding:10px;background:var(--s2);color:var(--muted);border:1px solid var(--border2);border-radius:8px;font-family:'Bebas Neue',sans-serif;font-size:14px;letter-spacing:1px;cursor:pointer">📊 INFORME COCA</button>
   </div>
   <button class="btn-consultar" id="btnConsultar" onclick="consultar()">CALCULAR PEDIDO</button>
 </div>
@@ -455,6 +458,10 @@ function updateTodas() {
 }
 
 async function consultar() {
+  if(currentTab === 'informe') {
+    await consultarInforme();
+    return;
+  }
   if(currentTab === 'stock') {
     await consultarStock();
     return;
@@ -519,6 +526,17 @@ function setTab(tab) {
   currentTab = tab;
   const btnPedido = document.getElementById('tab-pedido');
   const btnStock = document.getElementById('tab-stock');
+  const btnInforme = document.getElementById('tab-informe');
+  const off = (b) => { b.style.background = 'var(--s2)'; b.style.color = 'var(--muted)'; b.style.border = '1px solid var(--border2)'; };
+  const on = (b) => { b.style.background = 'var(--mustard)'; b.style.color = '#0c0b09'; b.style.border = 'none'; };
+  document.getElementById('grupoSucursales').style.display = tab === 'informe' ? 'none' : '';
+  if(tab === 'informe') {
+    on(btnInforme); off(btnPedido); off(btnStock);
+    document.getElementById('btnConsultar').textContent = 'GENERAR INFORME';
+    mostrarFormInforme();
+    return;
+  }
+  off(btnInforme);
   if(tab === 'pedido') {
     btnPedido.style.background = 'var(--mustard)'; btnPedido.style.color = '#0c0b09'; btnPedido.style.border = 'none';
     btnStock.style.background = 'var(--s2)'; btnStock.style.color = 'var(--muted)'; btnStock.style.border = '1px solid var(--border2)';
@@ -1272,5 +1290,7 @@ document.getElementById("inputDesde").value = r.desde;
 document.getElementById("inputHasta").value = r.hasta;
 document.querySelector('.sc').classList.add('active');
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="informe.js?v=20261230a"></script>
 </body>
 </html>
