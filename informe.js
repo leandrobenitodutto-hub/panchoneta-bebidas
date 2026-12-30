@@ -99,7 +99,7 @@ async function consultarInforme() {
     // El período más viejo va primero en la comparación
     let P = [A];
     if (B) P = B.desde < A.desde ? [B, A] : [A, B];
-    _informe = { comparar, periodos: P };
+    _informe = { comparar, periodos: P, promedio: !!(_informe && _informe.promedio) };
     renderInforme();
   } catch (e) {
     document.getElementById("mainContent").innerHTML = `<div class="estado"><div class="estado-icon">⚠️</div><div class="estado-title">Error</div><div class="estado-sub">${e.message}</div></div>`;
@@ -121,13 +121,18 @@ function infFilas() {
   }).filter((f) => f.datos.some((d) => d.total > 0));
 }
 
+const infDias = (p) => Math.round((new Date(p.hasta + "T12:00:00Z") - new Date(p.desde + "T12:00:00Z")) / 86400000) + 1;
 const infVar = (a, b) => a > 0 ? ((b - a) / a * 100) : (b > 0 ? null : 0);
 const infVarTxt = (a, b) => { const v = infVar(a, b); if (v === null) return "nuevo"; return (v > 0 ? "+" : "") + v.toFixed(1) + "%"; };
 const infVarColor = (a, b) => { const v = infVar(a, b); return v === null || v > 0 ? "var(--green)" : v < 0 ? "var(--red)" : "var(--muted)"; };
 
 function renderInforme() {
   const { periodos } = _informe;
+  const prom = !!_informe.promedio;
   const filas = infFilas();
+  // Con "Promedio por día" cada cantidad se divide por los días del período
+  const V = (pi, x) => prom ? x / infDias(periodos[pi]) : x;
+  const F = (pi, x) => prom ? V(pi, x).toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : nN(x);
   const cats = [];
   filas.forEach((f) => { if (!cats.includes(f.b.categoria)) cats.push(f.b.categoria); });
 
@@ -139,48 +144,52 @@ function renderInforme() {
       return `<tr><td colspan="${INF_SUCURSALES.length + 2}" style="background:var(--s2);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:600">${cat}</td></tr>` +
         fc.map((f) => `<tr>
           <td style="font-weight:600;color:${f.b.color}">${f.b.nombre}</td>
-          ${f.datos[pi].suc.map((x) => `<td class="num" title="Sueltas ${x.individual} · En combos ${x.combo}">${nN(x.total)}</td>`).join("")}
-          <td class="num" style="color:var(--mustard);font-weight:700">${nN(f.datos[pi].total)}</td></tr>`).join("") +
-        (fc.length > 1 ? `<tr><td style="color:var(--text2);font-weight:700">Total ${cat.replace(/^\S+\s/, "")}</td>${tot.map((t) => `<td class="num" style="font-weight:700">${nN(t)}</td>`).join("")}<td class="num" style="color:var(--mustard);font-weight:700">${nN(tot.reduce((a, b) => a + b, 0))}</td></tr>` : "");
+          ${f.datos[pi].suc.map((x) => `<td class="num" title="Sueltas ${x.individual} · En combos ${x.combo}">${F(pi, x.total)}</td>`).join("")}
+          <td class="num" style="color:var(--mustard);font-weight:700">${F(pi, f.datos[pi].total)}</td></tr>`).join("") +
+        (fc.length > 1 ? `<tr><td style="color:var(--text2);font-weight:700">Total ${cat.replace(/^\S+\s/, "")}</td>${tot.map((t) => `<td class="num" style="font-weight:700">${F(pi, t)}</td>`).join("")}<td class="num" style="color:var(--mustard);font-weight:700">${F(pi, tot.reduce((a, b) => a + b, 0))}</td></tr>` : "");
     }).join("");
     const totSuc = INF_SUCURSALES.map((_, si) => filas.reduce((t, f) => t + f.datos[pi].suc[si].total, 0));
     return `<div class="section">
-      <div class="stitle"><span>📅</span>${p.nombre} <span style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-left:6px">${infFmt(p.desde)} → ${infFmt(p.hasta)}</span></div>
+      <div class="stitle"><span>📅</span>${p.nombre} <span style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-left:6px">${infFmt(p.desde)} → ${infFmt(p.hasta)} · ${infDias(p)} días${prom ? " · promedio por día" : ""}</span></div>
       <div class="tw" style="overflow-x:auto"><table class="dt">
         <thead><tr><th>Producto</th>${INF_SUCURSALES.map((s) => `<th class="num" style="color:${s.color}">${s.corto}</th>`).join("")}<th class="num">Total</th></tr></thead>
         <tbody>${cuerpo || `<tr><td colspan="5" style="text-align:center;color:var(--muted)">Sin ventas de bebidas</td></tr>`}
-        <tr style="background:var(--s2)"><td style="font-weight:700;color:var(--text)">TOTAL UNIDADES</td>${totSuc.map((t) => `<td class="num" style="font-weight:700;color:var(--text)">${nN(t)}</td>`).join("")}<td class="num" style="font-weight:700;color:var(--mustard)">${nN(totSuc.reduce((a, b) => a + b, 0))}</td></tr>
+        <tr style="background:var(--s2)"><td style="font-weight:700;color:var(--text)">${prom ? "TOTAL POR DÍA" : "TOTAL UNIDADES"}</td>${totSuc.map((t) => `<td class="num" style="font-weight:700;color:var(--text)">${F(pi, t)}</td>`).join("")}<td class="num" style="font-weight:700;color:var(--mustard)">${F(pi, totSuc.reduce((a, b) => a + b, 0))}</td></tr>
         </tbody></table></div></div>`;
   };
 
   let comparacion = "";
   if (periodos.length === 2) {
     const [pa, pb] = periodos;
+    const N = (x) => prom ? x.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : nN(x);
     const filasComp = filas.map((f) => {
       const celdas = INF_SUCURSALES.map((_, si) => {
-        const a = f.datos[0].suc[si].total, b = f.datos[1].suc[si].total;
-        return `<td class="num">${nN(a)} → ${nN(b)}<div style="font-size:10px;color:${infVarColor(a, b)}">${infVarTxt(a, b)}</div></td>`;
+        const a = V(0, f.datos[0].suc[si].total), b = V(1, f.datos[1].suc[si].total);
+        return `<td class="num">${N(a)} → ${N(b)}<div style="font-size:10px;color:${infVarColor(a, b)}">${infVarTxt(a, b)}</div></td>`;
       }).join("");
-      const a = f.datos[0].total, b = f.datos[1].total;
-      return `<tr><td style="font-weight:600;color:${f.b.color}">${f.b.nombre}</td>${celdas}<td class="num" style="font-weight:700;color:var(--mustard)">${nN(a)} → ${nN(b)}<div style="font-size:10px;color:${infVarColor(a, b)}">${infVarTxt(a, b)}</div></td></tr>`;
+      const a = V(0, f.datos[0].total), b = V(1, f.datos[1].total);
+      return `<tr><td style="font-weight:600;color:${f.b.color}">${f.b.nombre}</td>${celdas}<td class="num" style="font-weight:700;color:var(--mustard)">${N(a)} → ${N(b)}<div style="font-size:10px;color:${infVarColor(a, b)}">${infVarTxt(a, b)}</div></td></tr>`;
     }).join("");
-    const tA = filas.reduce((t, f) => t + f.datos[0].total, 0), tB = filas.reduce((t, f) => t + f.datos[1].total, 0);
+    const tA = V(0, filas.reduce((t, f) => t + f.datos[0].total, 0)), tB = V(1, filas.reduce((t, f) => t + f.datos[1].total, 0));
     comparacion = `<div class="section">
-      <div class="stitle"><span>📈</span>Comparación ${pa.nombre} → ${pb.nombre}</div>
+      <div class="stitle"><span>📈</span>Comparación ${pa.nombre} → ${pb.nombre}${prom ? " · promedio por día" : ""}</div>
       <div class="tw" style="overflow-x:auto"><table class="dt">
         <thead><tr><th>Producto</th>${INF_SUCURSALES.map((s) => `<th class="num" style="color:${s.color}">${s.corto}</th>`).join("")}<th class="num">Total</th></tr></thead>
         <tbody>${filasComp}
-        <tr style="background:var(--s2)"><td style="font-weight:700;color:var(--text)">TOTAL UNIDADES</td>${INF_SUCURSALES.map((_, si) => { const a = filas.reduce((t, f) => t + f.datos[0].suc[si].total, 0), b = filas.reduce((t, f) => t + f.datos[1].suc[si].total, 0); return `<td class="num" style="font-weight:700">${nN(a)} → ${nN(b)}<div style="font-size:10px;color:${infVarColor(a, b)}">${infVarTxt(a, b)}</div></td>`; }).join("")}
-        <td class="num" style="font-weight:700;color:var(--mustard)">${nN(tA)} → ${nN(tB)}<div style="font-size:10px;color:${infVarColor(tA, tB)}">${infVarTxt(tA, tB)}</div></td></tr>
+        <tr style="background:var(--s2)"><td style="font-weight:700;color:var(--text)">${prom ? "TOTAL POR DÍA" : "TOTAL UNIDADES"}</td>${INF_SUCURSALES.map((_, si) => { const a = V(0, filas.reduce((t, f) => t + f.datos[0].suc[si].total, 0)), b = V(1, filas.reduce((t, f) => t + f.datos[1].suc[si].total, 0)); return `<td class="num" style="font-weight:700">${N(a)} → ${N(b)}<div style="font-size:10px;color:${infVarColor(a, b)}">${infVarTxt(a, b)}</div></td>`; }).join("")}
+        <td class="num" style="font-weight:700;color:var(--mustard)">${N(tA)} → ${N(tB)}<div style="font-size:10px;color:${infVarColor(tA, tB)}">${infVarTxt(tA, tB)}</div></td></tr>
         </tbody></table></div></div>`;
   }
 
   document.getElementById("mainContent").innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
       <button onclick="descargarInformeExcel()" style="flex:1;min-width:160px;padding:12px;background:var(--green);color:#0c0b09;border:none;border-radius:8px;font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:1px;cursor:pointer">⬇️ DESCARGAR EXCEL</button>
+      <label style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--s2);border:1px solid ${prom ? "var(--mustard)" : "var(--border2)"};border-radius:8px;cursor:pointer;font-size:13px;color:var(--text)">
+        <input type="checkbox" ${prom ? "checked" : ""} onchange="_informe.promedio=this.checked;renderInforme()" style="width:16px;height:16px;accent-color:#f0c040"> 📆 Promedio por día
+      </label>
       <button onclick="mostrarFormInforme()" style="padding:12px 16px;background:var(--s2);color:var(--text2);border:1px solid var(--border2);border-radius:8px;font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:1px;cursor:pointer">⚙️ OPCIONES</button>
     </div>
-    <div class="info-box">💡 Unidades = vendidas sueltas (salón + Pedidos Ya) + las que van dentro de combos. Tocá un número para ver cuántas fueron sueltas y cuántas en combos.</div>
+    <div class="info-box">💡 Unidades = vendidas sueltas (salón + Pedidos Ya) + las que van dentro de combos. Tocá un número para ver cuántas fueron sueltas y cuántas en combos.${prom ? " Con promedio por día, cada cantidad se divide por los días del período, así podés comparar meses de distinto largo o un mes que todavía no cerró." : ""}</div>
     ${comparacion}
     ${periodos.map((_, i) => tablaPeriodo(i)).reverse().join("")}`;
   document.getElementById("footerInfo").textContent = periodos.map((p) => p.nombre).join(" vs ");
@@ -201,13 +210,17 @@ function descargarInformeExcel() {
       [`Período: ${p.nombre} (${infFmt(p.desde)} al ${infFmt(p.hasta)})`],
       ["Incluye bebidas vendidas sueltas, por Pedidos Ya y dentro de combos"],
       [],
-      ["Categoría", "Producto", ...sucNombres, "Total"],
+      ["Categoría", "Producto", ...sucNombres, "Total", "", ...sucNombres.map((s) => s + " /día"), "Total /día"],
     ];
-    filas.forEach((f) => aoa.push([f.b.categoria.replace(/^\S+\s/, ""), f.b.nombre, ...f.datos[pi].suc.map((x) => x.total), f.datos[pi].total]));
+    const dias = infDias(p);
+    const pd = (x) => Math.round(x / dias * 10) / 10;
+    filas.forEach((f) => aoa.push([f.b.categoria.replace(/^\S+\s/, ""), f.b.nombre, ...f.datos[pi].suc.map((x) => x.total), f.datos[pi].total, "", ...f.datos[pi].suc.map((x) => pd(x.total)), pd(f.datos[pi].total)]));
     const tot = INF_SUCURSALES.map((_, si) => filas.reduce((t, f) => t + f.datos[pi].suc[si].total, 0));
-    aoa.push(["", "TOTAL UNIDADES", ...tot, tot.reduce((a, b) => a + b, 0)]);
+    const totG = tot.reduce((a, b) => a + b, 0);
+    aoa.push(["", "TOTAL UNIDADES", ...tot, totG, "", ...tot.map(pd), pd(totG)]);
+    aoa.splice(3, 0, [`Días del período: ${dias}`]);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"] = [{ wch: 16 }, { wch: 22 }, ...sucNombres.map(() => ({ wch: 13 })), { wch: 10 }];
+    ws["!cols"] = [{ wch: 16 }, { wch: 22 }, ...sucNombres.map(() => ({ wch: 13 })), { wch: 10 }, { wch: 3 }, ...sucNombres.map(() => ({ wch: 16 })), { wch: 11 }];
     XLSX.utils.book_append_sheet(wb, ws, p.nombre.slice(0, 31).replace(/[\\/?*[\]:]/g, "-"));
   });
 
