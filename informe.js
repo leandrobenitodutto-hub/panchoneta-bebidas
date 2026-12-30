@@ -32,6 +32,13 @@ function infPeriodoAnterior(d, h) {
   }
   const a = new Date(d + "T12:00:00Z"), b = new Date(h + "T12:00:00Z");
   const dias = Math.round((b - a) / 86400000) + 1;
+  // Hasta 7 días: los mismos días de la semana anterior (ej. lunes a miércoles → lunes a miércoles pasado)
+  if (dias <= 7) {
+    const da = new Date(a); da.setUTCDate(da.getUTCDate() - 7);
+    const ha = new Date(b); ha.setUTCDate(ha.getUTCDate() - 7);
+    return [da.toISOString().slice(0, 10), ha.toISOString().slice(0, 10)];
+  }
+  // Más largo: la misma cantidad de días inmediatamente antes
   const hb = new Date(a); hb.setUTCDate(hb.getUTCDate() - 1);
   const db = new Date(hb); db.setUTCDate(db.getUTCDate() - dias + 1);
   return [db.toISOString().slice(0, 10), hb.toISOString().slice(0, 10)];
